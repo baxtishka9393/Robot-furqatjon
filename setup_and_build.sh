@@ -1,9 +1,10 @@
-[09.12.2026 14:33] -: #!/usr/bin/env bash
+[09.12.2026 15:04] -: #!/usr/bin/env bash
 set -e
 
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
 export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
 
+rm -rf app/src/main/java/uz/furqatjon/xauusdrobot/*.kt
 mkdir -p app/src/main/java/uz/furqatjon/xauusdrobot
 mkdir -p app/src/main/res/layout
 mkdir -p app/src/main/res/values
@@ -54,8 +55,8 @@ android {
     applicationId = "uz.furqatjon.xauusdrobot"
     minSdk = 24
     targetSdk = 34
-    versionCode = 5
-    versionName = "5.0"
+    versionCode = 6
+    versionName = "6.0"
   }
 
   compileOptions {
@@ -152,7 +153,7 @@ cat <<'EOF' > app/src/main/res/layout/activity_main.xml
       android:layout_height="wrap_content"
       android:orientation="vertical"
       android:padding="14dp">
-[09.12.2026 14:33] -: <TextView
+[09.12.2026 15:04] -: <TextView
         android:id="@+id/tvAccountBadge"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -270,35 +271,37 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
-[09.12.2026 14:33] -: object NetworkHelper {
+[09.12.2026 15:04] -: object NetworkHelper {
   fun get(urlStr: String): String {
-    val conn = URL(urlStr).openConnection() as HttpURLConnection
+    val url = URL(urlStr)
+    val conn = url.openConnection() as HttpURLConnection
     conn.requestMethod = "GET"
     conn.connectTimeout = 8000
     conn.readTimeout = 8000
-    return try {
-      BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
-    } finally {
-      conn.disconnect()
-    }
+    val reader = BufferedReader(InputStreamReader(conn.inputStream))
+    val text = reader.readText()
+    reader.close()
+    conn.disconnect()
+    return text
   }
 
   fun postJson(urlStr: String, jsonBody: String): String {
-    val conn = URL(urlStr).openConnection() as HttpURLConnection
+    val url = URL(urlStr)
+    val conn = url.openConnection() as HttpURLConnection
     conn.requestMethod = "POST"
     conn.connectTimeout = 8000
     conn.readTimeout = 8000
     conn.doOutput = true
     conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
-    return try {
-      OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
-        writer.write(jsonBody)
-        writer.flush()
-      }
-      BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
-    } finally {
-      conn.disconnect()
-    }
+    val writer = OutputStreamWriter(conn.outputStream, "UTF-8")
+    writer.write(jsonBody)
+    writer.flush()
+    writer.close()
+    val reader = BufferedReader(InputStreamReader(conn.inputStream))
+    val text = reader.readText()
+    reader.close()
+    conn.disconnect()
+    return text
   }
 }
 EOF
@@ -337,7 +340,7 @@ class TradingBackgroundService : Service() {
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     val extraUrl = intent?.getStringExtra("server_url")
-    if (!extraUrl.isNullOrBlank()) {
+    if (extraUrl != null && extraUrl.trim().isNotEmpty()) {
       serverUrl = extraUrl.trim().trimEnd('/')
     }
     return START_STICKY
@@ -374,12 +377,14 @@ class TradingBackgroundService : Service() {
         val balance = json.optDouble("balance", 0.0)
         val tf = json.optString("timeframe", "M15")
         startForegroundNotification(accType + " | Balans: $" + balance + " | TF: " + tf)
-      } catch (_: Exception) {
+      } catch (e: Exception) {
       }
     }.start()
   }
 
-  override fun onBind(intent: Intent?): IBinder? = null
+  override fun onBind(intent: Intent?): IBinder? {
+    return null
+  }
 }
 EOF
 
@@ -394,7 +399,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebSettings
-import android.webkit.WebView
+[09.12.2026 15:04] -: import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -405,7 +410,8 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
-[09.12.2026 14:33] -: class MainActivity : AppCompatActivity() {
+
+class MainActivity : AppCompatActivity() {
 
   private lateinit var chartWebView: WebView
   private lateinit var tvAccountBadge: TextView
@@ -414,7 +420,10 @@ import org.json.JSONObject
 
   private fun currentServerUrl(): String {
     val raw = etServerUrl.text.toString().trim().trimEnd('/')
-    return if (raw.isEmpty()) "http://127.0.0.1:5000" else raw
+    if (raw.isEmpty()) {
+      return "http://127.0.0.1:5000"
+    }
+    return raw
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -454,7 +463,7 @@ import org.json.JSONObject
     chartWebView.settings.cacheMode = WebSettings.LOAD_DEFAULT
     chartWebView.webViewClient = object : WebViewClient() {
       override fun onPageFinished(view: WebView?, url: String?) {
-        view?.evaluateJavascript("loadTf('15');", null)
+        chartWebView.loadUrl("javascript:loadTf('15')")
       }
     }
     chartWebView.loadUrl("file:///android_asset/chart.html")
@@ -462,10 +471,12 @@ import org.json.JSONObject
     spinnerTf.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
       override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
         val tvInterval = timeframes[pos]
-        chartWebView.evaluateJavascript("loadTf('" + tvInterval + "');", null)
+        chartWebView.loadUrl("javascript:loadTf('" + tvInterval + "')")
         sendTimeframeToBot(tfNames[pos])
       }
-      override fun onNothingSelected(parent: AdapterView<*>?) {}
+
+      override fun onNothingSelected(parent: AdapterView<*>?) {
+      }
     }
 
     btnConnect.setOnClickListener {
@@ -488,18 +499,21 @@ import org.json.JSONObject
     }
 
     btnOpenObsidian.setOnClickListener {
-      val link = etObsidian.text.toString().trim().ifEmpty { "obsidian://open" }
+[09.12.2026 15:04] -: var link = etObsidian.text.toString().trim()
+      if (link.isEmpty()) {
+        link = "obsidian://open"
+      }
       prefs.edit().putString("obsidian_url", link).apply()
       try {
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
-      } catch (_: Exception) {
+      } catch (e: Exception) {
         Toast.makeText(this, "Obsidian ilovasi topilmadi", Toast.LENGTH_SHORT).show()
       }
     }
   }
 
   private fun loginToMt5(baseUrl: String, jsonPayload: String) {
-[09.12.2026 14:33] -: Thread {
+    Thread {
       try {
         val resp = NetworkHelper.postJson(baseUrl + "/login", jsonPayload)
         val resJson = JSONObject(resp)
@@ -515,7 +529,7 @@ import org.json.JSONObject
             tvAccountBadge.setBackgroundColor(Color.parseColor("#4CAF50"))
           }
         }
-      } catch (_: Exception) {
+      } catch (e: Exception) {
         runOnUiThread {
           Toast.makeText(this, "Serverga ulanib bo'lmadi", Toast.LENGTH_SHORT).show()
         }
@@ -530,7 +544,7 @@ import org.json.JSONObject
         val json = JSONObject()
         json.put("timeframe", tf)
         NetworkHelper.postJson(baseUrl + "/set_timeframe", json.toString())
-      } catch (_: Exception) {
+      } catch (e: Exception) {
       }
     }.start()
   }
