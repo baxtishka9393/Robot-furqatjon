@@ -1,4 +1,4 @@
-[09.12.2026 15:04] -: #!/usr/bin/env bash
+#!/usr/bin/env bash
 set -e
 
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
@@ -55,8 +55,8 @@ android {
     applicationId = "uz.furqatjon.xauusdrobot"
     minSdk = 24
     targetSdk = 34
-    versionCode = 6
-    versionName = "6.0"
+    versionCode = 7
+    versionName = "7.0"
   }
 
   compileOptions {
@@ -153,7 +153,8 @@ cat <<'EOF' > app/src/main/res/layout/activity_main.xml
       android:layout_height="wrap_content"
       android:orientation="vertical"
       android:padding="14dp">
-[09.12.2026 15:04] -: <TextView
+
+    <TextView
         android:id="@+id/tvAccountBadge"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -271,10 +272,10 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
-[09.12.2026 15:04] -: object NetworkHelper {
+
+object NetworkHelper {
   fun get(urlStr: String): String {
-    val url = URL(urlStr)
-    val conn = url.openConnection() as HttpURLConnection
+    val conn = URL(urlStr).openConnection() as HttpURLConnection
     conn.requestMethod = "GET"
     conn.connectTimeout = 8000
     conn.readTimeout = 8000
@@ -286,8 +287,7 @@ import java.net.URL
   }
 
   fun postJson(urlStr: String, jsonBody: String): String {
-    val url = URL(urlStr)
-    val conn = url.openConnection() as HttpURLConnection
+    val conn = URL(urlStr).openConnection() as HttpURLConnection
     conn.requestMethod = "POST"
     conn.connectTimeout = 8000
     conn.readTimeout = 8000
@@ -382,9 +382,7 @@ class TradingBackgroundService : Service() {
     }.start()
   }
 
-  override fun onBind(intent: Intent?): IBinder? {
-    return null
-  }
+  override fun onBind(intent: Intent?): IBinder? = null
 }
 EOF
 
@@ -399,7 +397,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.webkit.WebSettings
-[09.12.2026 15:04] -: import android.webkit.WebView
+import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
@@ -420,10 +418,7 @@ class MainActivity : AppCompatActivity() {
 
   private fun currentServerUrl(): String {
     val raw = etServerUrl.text.toString().trim().trimEnd('/')
-    if (raw.isEmpty()) {
-      return "http://127.0.0.1:5000"
-    }
-    return raw
+    return if (raw.isEmpty()) "http://127.0.0.1:5000" else raw
   }
 
   override fun onCreate(savedInstanceState: Bundle?) {
@@ -499,7 +494,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     btnOpenObsidian.setOnClickListener {
-[09.12.2026 15:04] -: var link = etObsidian.text.toString().trim()
+      var link = etObsidian.text.toString().trim()
       if (link.isEmpty()) {
         link = "obsidian://open"
       }
@@ -556,4 +551,7 @@ if [ ! -f "./gradlew" ]; then
 fi
 
 chmod +x gradlew
-./gradlew assembleDebug --no-daemon
+./gradlew assembleDebug --no-daemon 2>&1 | tee build_log.txt || {
+  grep -n "e: " build_log.txt || true
+  exit 1
+}
