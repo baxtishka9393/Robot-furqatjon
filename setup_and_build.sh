@@ -1,4 +1,4 @@
-[09.12.2026 14:28] -: #!/usr/bin/env bash
+[09.12.2026 14:33] -: #!/usr/bin/env bash
 set -e
 
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
@@ -6,6 +6,7 @@ export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
 
 mkdir -p app/src/main/java/uz/furqatjon/xauusdrobot
 mkdir -p app/src/main/res/layout
+mkdir -p app/src/main/res/values
 mkdir -p app/src/main/assets
 
 cat <<'EOF' > settings.gradle.kts
@@ -37,7 +38,6 @@ EOF
 cat <<'EOF' > gradle.properties
 org.gradle.jvmargs=-Xmx2048m
 android.useAndroidX=true
-android.nonTransitiveRClass=false
 EOF
 
 cat <<'EOF' > app/build.gradle.kts
@@ -54,8 +54,8 @@ android {
     applicationId = "uz.furqatjon.xauusdrobot"
     minSdk = 24
     targetSdk = 34
-    versionCode = 4
-    versionName = "4.0"
+    versionCode = 5
+    versionName = "5.0"
   }
 
   compileOptions {
@@ -71,8 +71,14 @@ android {
 dependencies {
   implementation("androidx.core:core-ktx:1.12.0")
   implementation("androidx.appcompat:appcompat:1.6.1")
-  implementation("com.google.android.material:material:1.11.0")
 }
+EOF
+
+cat <<'EOF' > app/src/main/res/values/strings.xml
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">XAUUSD AI Robot</string>
+</resources>
 EOF
 
 cat <<'EOF' > app/src/main/AndroidManifest.xml
@@ -86,7 +92,7 @@ cat <<'EOF' > app/src/main/AndroidManifest.xml
 
   <application
       android:allowBackup="true"
-      android:label="XAUUSD AI Robot"
+      android:label="@string/app_name"
       android:usesCleartextTraffic="true"
       android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
 
@@ -146,7 +152,7 @@ cat <<'EOF' > app/src/main/res/layout/activity_main.xml
       android:layout_height="wrap_content"
       android:orientation="vertical"
       android:padding="14dp">
-[09.12.2026 14:28] -: <TextView
+[09.12.2026 14:33] -: <TextView
         android:id="@+id/tvAccountBadge"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -264,7 +270,7 @@ import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
-[09.12.2026 14:28] -: object NetworkHelper {
+[09.12.2026 14:33] -: object NetworkHelper {
   fun get(urlStr: String): String {
     val conn = URL(urlStr).openConnection() as HttpURLConnection
     conn.requestMethod = "GET"
@@ -399,7 +405,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import org.json.JSONObject
-[09.12.2026 14:28] -: class MainActivity : AppCompatActivity() {
+[09.12.2026 14:33] -: class MainActivity : AppCompatActivity() {
 
   private lateinit var chartWebView: WebView
   private lateinit var tvAccountBadge: TextView
@@ -493,7 +499,7 @@ import org.json.JSONObject
   }
 
   private fun loginToMt5(baseUrl: String, jsonPayload: String) {
-[09.12.2026 14:28] -: Thread {
+[09.12.2026 14:33] -: Thread {
       try {
         val resp = NetworkHelper.postJson(baseUrl + "/login", jsonPayload)
         val resJson = JSONObject(resp)
@@ -536,4 +542,4 @@ if [ ! -f "./gradlew" ]; then
 fi
 
 chmod +x gradlew
-./gradlew assembleDebug --no-daemon --stacktrace
+./gradlew assembleDebug --no-daemon
