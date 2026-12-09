@@ -1,4 +1,4 @@
-[09.12.2026 13:47] -: #!/usr/bin/env bash
+[09.12.2026 14:22] -: #!/usr/bin/env bash
 set -e
 
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
@@ -6,6 +6,7 @@ export ANDROID_HOME="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
 
 mkdir -p app/src/main/java/uz/furqatjon/xauusdrobot
 mkdir -p app/src/main/res/layout
+mkdir -p app/src/main/assets
 
 cat <<'EOF' > settings.gradle.kts
 pluginManagement {
@@ -50,8 +51,8 @@ android {
     applicationId = "uz.furqatjon.xauusdrobot"
     minSdk = 24
     targetSdk = 34
-    versionCode = 2
-    versionName = "2.0"
+    versionCode = 3
+    versionName = "3.0"
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
@@ -102,6 +103,32 @@ cat <<'EOF' > app/src/main/AndroidManifest.xml
 </manifest>
 EOF
 
+cat <<'EOF' > app/src/main/assets/chart.html
+<!DOCTYPE html>
+<html>
+<body style="margin:0;padding:0;background:#131722;">
+<div id="tv_chart" style="width:100vw;height:100vh;"></div>
+<script src="https://s3.tradingview.com/tv.js"></script>
+<script>
+function loadTf(tf) {
+  document.getElementById("tv_chart").innerHTML = "";
+  new TradingView.widget({
+    "autosize": true,
+    "symbol": "OANDA:XAUUSD",
+    "interval": tf,
+    "timezone": "Asia/Tashkent",
+    "theme": "dark",
+    "style": "1",
+    "locale": "ru",
+    "container_id": "tv_chart"
+  });
+}
+loadTf("15");
+</script>
+</body>
+</html>
+EOF
+
 cat <<'EOF' > app/src/main/res/layout/activity_main.xml
 <?xml version="1.0" encoding="utf-8"?>
 <ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
@@ -114,8 +141,7 @@ cat <<'EOF' > app/src/main/res/layout/activity_main.xml
       android:layout_height="wrap_content"
       android:orientation="vertical"
       android:padding="14dp">
-
-    <TextView
+[09.12.2026 14:22] -: <TextView
         android:id="@+id/tvAccountBadge"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -136,12 +162,13 @@ cat <<'EOF' > app/src/main/res/layout/activity_main.xml
         android:text="Balans: $0.00 | Risk: 9% | 40 Limit Grid"
         android:textColor="#B0BEC5"
         android:textSize="13sp" />
-[09.12.2026 13:47] -: <EditText
+
+    <EditText
         android:id="@+id/etServerUrl"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="10dp"
-        android:hint="PC Backend URL (masalan: http://192.168.1.50:5000)"
+        android:hint="PC Backend URL (http://192.168.1.50:5000)"
         android:inputType="textUri"
         android:textColor="#FFFFFF"
         android:textColorHint="#78909C" />
@@ -168,7 +195,7 @@ cat <<'EOF' > app/src/main/res/layout/activity_main.xml
         android:id="@+id/etServer"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:hint="Broker Server (masalan: Exness-MT5Real)"
+        android:hint="Broker Server"
         android:textColor="#FFFFFF"
         android:textColorHint="#78909C" />
 
@@ -230,8 +257,7 @@ EOF
 
 cat <<'EOF' > app/src/main/java/uz/furqatjon/xauusdrobot/TradingBackgroundService.kt
 package uz.furqatjon.xauusdrobot
-
-import android.app.NotificationChannel
+[09.12.2026 14:22] -: import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
@@ -262,10 +288,11 @@ class TradingBackgroundService : Service() {
     startForegroundNotification("XAUUSD Robot fonda ishlamoqda...")
     handler.post(monitorRunnable)
   }
-[09.12.2026 13:47] -: override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+
+  override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     intent?.getStringExtra("server_url")?.let {
       if (it.isNotBlank()) {
-        serverUrl = it.trim().removeSuffix("/")
+        serverUrl = it.trim().trimEnd('/')
       }
     }
     return START_STICKY
@@ -296,14 +323,14 @@ class TradingBackgroundService : Service() {
   private fun checkBotStatus() {
     Thread {
       try {
-        val req = Request.Builder().url("$serverUrl/status").build()
+        val req = Request.Builder().url(serverUrl + "/status").build()
         val res = client.newCall(req).execute()
         val body = res.body?.string() ?: return@Thread
         val json = JSONObject(body)
         val accType = json.optString("account_type", "NOMA'LUM")
         val balance = json.optDouble("balance", 0.0)
         val tf = json.optString("timeframe", "M15")
-        startForegroundNotification("$accType | Balans: $$balance | TF: $tf")
+        startForegroundNotification(accType + " | Balans: $" + balance + " | TF: " + tf)
       } catch (_: Exception) {
       }
     }.start()
@@ -349,7 +376,7 @@ class MainActivity : AppCompatActivity() {
   private lateinit var etServerUrl: EditText
 
   private fun currentServerUrl(): String {
-    val raw = etServerUrl.text.toString().trim().removeSuffix("/")
+    val raw = etServerUrl.text.toString().trim().trimEnd('/')
     return if (raw.isEmpty()) "http://127.0.0.1:5000" else raw
   }
 
@@ -358,8 +385,7 @@ class MainActivity : AppCompatActivity() {
     setContentView(R.layout.activity_main)
 
     val prefs = getSharedPreferences("xauusd_robot_prefs", Context.MODE_PRIVATE)
-
-    tvAccountBadge = findViewById(R.id.tvAccountBadge)
+[09.12.2026 14:22] -: tvAccountBadge = findViewById(R.id.tvAccountBadge)
     tvBalance = findViewById(R.id.tvBalance)
     chartWebView = findViewById(R.id.chartWebView)
     etServerUrl = findViewById(R.id.etServerUrl)
@@ -373,9 +399,9 @@ class MainActivity : AppCompatActivity() {
 
     etServerUrl.setText(prefs.getString("server_url", "http://127.0.0.1:5000"))
     etObsidian.setText(prefs.getString("obsidian_url", "obsidian://open"))
-[09.12.2026 13:47] -: val serviceIntent = Intent(this, TradingBackgroundService::class.java).apply {
-      putExtra("server_url", currentServerUrl())
-    }
+
+    val serviceIntent = Intent(this, TradingBackgroundService::class.java)
+    serviceIntent.putExtra("server_url", currentServerUrl())
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
       startForegroundService(serviceIntent)
     } else {
@@ -386,11 +412,19 @@ class MainActivity : AppCompatActivity() {
     val tfNames = arrayOf("M1", "M5", "M15", "M30", "H1", "H4", "D1")
     spinnerTf.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, tfNames)
 
-    setupChart("15")
+    chartWebView.settings.javaScriptEnabled = true
+    chartWebView.settings.cacheMode = WebSettings.LOAD_DEFAULT
+    chartWebView.webViewClient = object : WebViewClient() {
+      override fun onPageFinished(view: WebView?, url: String?) {
+        view?.evaluateJavascript("loadTf(\"15\");", null)
+      }
+    }
+    chartWebView.loadUrl("file:///android_asset/chart.html")
 
     spinnerTf.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
       override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
-        setupChart(timeframes[pos])
+        val tvInterval = timeframes[pos]
+        chartWebView.evaluateJavascript("loadTf(\"" + tvInterval + "\");", null)
         sendTimeframeToBot(tfNames[pos])
       }
       override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -400,20 +434,18 @@ class MainActivity : AppCompatActivity() {
       val baseUrl = currentServerUrl()
       prefs.edit().putString("server_url", baseUrl).apply()
 
-      val bgIntent = Intent(this, TradingBackgroundService::class.java).apply {
-        putExtra("server_url", baseUrl)
-      }
+      val bgIntent = Intent(this, TradingBackgroundService::class.java)
+      bgIntent.putExtra("server_url", baseUrl)
       if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         startForegroundService(bgIntent)
       } else {
         startService(bgIntent)
       }
 
-      val json = JSONObject().apply {
-        put("login", etLogin.text.toString().trim())
-        put("password", etPassword.text.toString())
-        put("server", etServer.text.toString().trim())
-      }
+      val json = JSONObject()
+      json.put("login", etLogin.text.toString().trim())
+      json.put("password", etPassword.text.toString())
+      json.put("server", etServer.text.toString().trim())
       loginToMt5(baseUrl, json)
     }
 
@@ -428,40 +460,12 @@ class MainActivity : AppCompatActivity() {
     }
   }
 
-  private fun setupChart(interval: String) {
-    chartWebView.settings.javaScriptEnabled = true
-    chartWebView.settings.cacheMode = WebSettings.LOAD_DEFAULT
-    chartWebView.webViewClient = WebViewClient()
-
-    val html = """
-      <!DOCTYPE html>
-      <html>
-      <body style="margin:0;padding:0;background:#131722;">
-      <div id="tv_chart" style="width:100vw;height:100vh;"></div>
-      <script src="https://s3.tradingview.com/tv.js"></script>
-      <script>
-      new TradingView.widget({
-        "autosize": true,
-        "symbol": "OANDA:XAUUSD",
-        "interval": "$interval",
-        "timezone": "Asia/Tashkent",
-        "theme": "dark",
-        "style": "1",
-        "locale": "ru",
-        "container_id": "tv_chart"
-      });
-      </script>
-      </body>
-      </html>
-    """.trimIndent()
-    chartWebView.loadDataWithBaseURL("https://www.tradingview.com", html, "text/html", "UTF-8", null)
-  }
-
   private fun loginToMt5(baseUrl: String, payload: JSONObject) {
     Thread {
       try {
-        val body = payload.toString().toRequestBody("application/json".toMediaType())
-        val req = Request.Builder().url("$baseUrl/login").post(body).build()
+        val mediaType = "application/json".toMediaType()
+        val body = payload.toString().toRequestBody(mediaType)
+        val req = Request.Builder().url(baseUrl + "/login").post(body).build()
         val res = client.newCall(req).execute()
         val resJson = JSONObject(res.body?.string() ?: "{}")
         val accType = resJson.optString("account_type", "XATO")
@@ -470,9 +474,10 @@ class MainActivity : AppCompatActivity() {
         runOnUiThread {
           tvAccountBadge.text = accType
           tvBalance.text = "Balans: $" + balance + " (Risk: 9%)"
-          when {
-            accType.contains("DEMO") -> tvAccountBadge.setBackgroundColor(Color.parseColor("#FF9800"))
-            accType.contains("REAL") -> tvAccountBadge.setBackgroundColor(Color.parseColor("#4CAF50"))
+[09.12.2026 14:22] -: if (accType.contains("DEMO")) {
+            tvAccountBadge.setBackgroundColor(Color.parseColor("#FF9800"))
+          } else if (accType.contains("REAL")) {
+            tvAccountBadge.setBackgroundColor(Color.parseColor("#4CAF50"))
           }
         }
       } catch (_: Exception) {
@@ -482,15 +487,19 @@ class MainActivity : AppCompatActivity() {
       }
     }.start()
   }
-[09.12.2026 13:47] -: private fun sendTimeframeToBot(tf: String) {
+
+  private fun sendTimeframeToBot(tf: String) {
     val baseUrl = currentServerUrl()
     Thread {
       try {
-        val json = JSONObject().put("timeframe", tf)
-        val body = json.toString().toRequestBody("application/json".toMediaType())
-        val req = Request.Builder().url("$baseUrl/set_timeframe").post(body).build()
+        val mediaType = "application/json".toMediaType()
+        val json = JSONObject()
+        json.put("timeframe", tf)
+        val body = json.toString().toRequestBody(mediaType)
+        val req = Request.Builder().url(baseUrl + "/set_timeframe").post(body).build()
         client.newCall(req).execute()
-      } catch (_: Exception) {}
+      } catch (_: Exception) {
+      }
     }.start()
   }
 }
