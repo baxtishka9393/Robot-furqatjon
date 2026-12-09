@@ -1,4 +1,4 @@
-[09.12.2026 13:40] -: #!/usr/bin/env bash
+[09.12.2026 13:47] -: #!/usr/bin/env bash
 set -e
 
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
@@ -136,7 +136,7 @@ cat <<'EOF' > app/src/main/res/layout/activity_main.xml
         android:text="Balans: $0.00 | Risk: 9% | 40 Limit Grid"
         android:textColor="#B0BEC5"
         android:textSize="13sp" />
-[09.12.2026 13:40] -: <EditText
+[09.12.2026 13:47] -: <EditText
         android:id="@+id/etServerUrl"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -262,7 +262,7 @@ class TradingBackgroundService : Service() {
     startForegroundNotification("XAUUSD Robot fonda ishlamoqda...")
     handler.post(monitorRunnable)
   }
-[09.12.2026 13:40] -: override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+[09.12.2026 13:47] -: override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
     intent?.getStringExtra("server_url")?.let {
       if (it.isNotBlank()) {
         serverUrl = it.trim().removeSuffix("/")
@@ -373,7 +373,7 @@ class MainActivity : AppCompatActivity() {
 
     etServerUrl.setText(prefs.getString("server_url", "http://127.0.0.1:5000"))
     etObsidian.setText(prefs.getString("obsidian_url", "obsidian://open"))
-[09.12.2026 13:40] -: val serviceIntent = Intent(this, TradingBackgroundService::class.java).apply {
+[09.12.2026 13:47] -: val serviceIntent = Intent(this, TradingBackgroundService::class.java).apply {
       putExtra("server_url", currentServerUrl())
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -433,7 +433,27 @@ class MainActivity : AppCompatActivity() {
     chartWebView.settings.cacheMode = WebSettings.LOAD_DEFAULT
     chartWebView.webViewClient = WebViewClient()
 
-    val html = "<!DOCTYPE html><html><body style=\"margin:0;padding:0;background:#131722;\"><div id=\"tv_chart\" style=\"width:100vw;height:100vh;\"></div><script src=\"https://s3.tradingview.com/tv.js\"></script><script>new TradingView.widget({\"autosize\":true,\"symbol\":\"OANDA:XAUUSD\",\"interval\":\"$interval\",\"timezone\":\"Asia/Tashkent\",\"theme\":\"dark\",\"style\":\"1\",\"locale\":\"ru\",\"container_id\":\"tv_chart\"});</script></body></html>"
+    val html = """
+      <!DOCTYPE html>
+      <html>
+      <body style="margin:0;padding:0;background:#131722;">
+      <div id="tv_chart" style="width:100vw;height:100vh;"></div>
+      <script src="https://s3.tradingview.com/tv.js"></script>
+      <script>
+      new TradingView.widget({
+        "autosize": true,
+        "symbol": "OANDA:XAUUSD",
+        "interval": "$interval",
+        "timezone": "Asia/Tashkent",
+        "theme": "dark",
+        "style": "1",
+        "locale": "ru",
+        "container_id": "tv_chart"
+      });
+      </script>
+      </body>
+      </html>
+    """.trimIndent()
     chartWebView.loadDataWithBaseURL("https://www.tradingview.com", html, "text/html", "UTF-8", null)
   }
 
@@ -449,7 +469,7 @@ class MainActivity : AppCompatActivity() {
 
         runOnUiThread {
           tvAccountBadge.text = accType
-          tvBalance.text = "Balans: $$balance (Risk: 9%)"
+          tvBalance.text = "Balans: $" + balance + " (Risk: 9%)"
           when {
             accType.contains("DEMO") -> tvAccountBadge.setBackgroundColor(Color.parseColor("#FF9800"))
             accType.contains("REAL") -> tvAccountBadge.setBackgroundColor(Color.parseColor("#4CAF50"))
@@ -462,9 +482,8 @@ class MainActivity : AppCompatActivity() {
       }
     }.start()
   }
-
-  private fun sendTimeframeToBot(tf: String) {
-[09.12.2026 13:40] -: val baseUrl = currentServerUrl()
+[09.12.2026 13:47] -: private fun sendTimeframeToBot(tf: String) {
+    val baseUrl = currentServerUrl()
     Thread {
       try {
         val json = JSONObject().put("timeframe", tf)
