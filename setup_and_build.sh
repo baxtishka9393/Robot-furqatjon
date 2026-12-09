@@ -1,4 +1,4 @@
-[09.12.2026 14:22] -: #!/usr/bin/env bash
+[09.12.2026 14:28] -: #!/usr/bin/env bash
 set -e
 
 export ANDROID_SDK_ROOT="${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
@@ -37,6 +37,7 @@ EOF
 cat <<'EOF' > gradle.properties
 org.gradle.jvmargs=-Xmx2048m
 android.useAndroidX=true
+android.nonTransitiveRClass=false
 EOF
 
 cat <<'EOF' > app/build.gradle.kts
@@ -44,29 +45,33 @@ plugins {
   id("com.android.application")
   id("org.jetbrains.kotlin.android")
 }
+
 android {
   namespace = "uz.furqatjon.xauusdrobot"
   compileSdk = 34
+
   defaultConfig {
     applicationId = "uz.furqatjon.xauusdrobot"
     minSdk = 24
     targetSdk = 34
-    versionCode = 3
-    versionName = "3.0"
+    versionCode = 4
+    versionName = "4.0"
   }
+
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_17
     targetCompatibility = JavaVersion.VERSION_17
   }
+
   kotlinOptions {
     jvmTarget = "17"
   }
 }
+
 dependencies {
   implementation("androidx.core:core-ktx:1.12.0")
   implementation("androidx.appcompat:appcompat:1.6.1")
   implementation("com.google.android.material:material:1.11.0")
-  implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
 EOF
 
@@ -83,7 +88,7 @@ cat <<'EOF' > app/src/main/AndroidManifest.xml
       android:allowBackup="true"
       android:label="XAUUSD AI Robot"
       android:usesCleartextTraffic="true"
-      android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar">
+      android:theme="@style/Theme.AppCompat.DayNight.NoActionBar">
 
     <activity
         android:name=".MainActivity"
@@ -141,7 +146,7 @@ cat <<'EOF' > app/src/main/res/layout/activity_main.xml
       android:layout_height="wrap_content"
       android:orientation="vertical"
       android:padding="14dp">
-[09.12.2026 14:22] -: <TextView
+[09.12.2026 14:28] -: <TextView
         android:id="@+id/tvAccountBadge"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -203,9 +208,7 @@ cat <<'EOF' > app/src/main/res/layout/activity_main.xml
         android:id="@+id/btnConnect"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:backgroundTint="#1E88E5"
-        android:text="MT5 Akkauntga Ulash va Robotni Yoqish"
-        android:textColor="#FFFFFF" />
+        android:text="MT5 Akkauntga Ulash va Robotni Yoqish" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -247,17 +250,57 @@ cat <<'EOF' > app/src/main/res/layout/activity_main.xml
         android:id="@+id/btnOpenObsidian"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:backgroundTint="#6A1B9A"
-        android:text="Obsidian Xotirani Ochish"
-        android:textColor="#FFFFFF" />
+        android:text="Obsidian Xotirani Ochish" />
 
   </LinearLayout>
 </ScrollView>
 EOF
 
+cat <<'EOF' > app/src/main/java/uz/furqatjon/xauusdrobot/NetworkHelper.kt
+package uz.furqatjon.xauusdrobot
+
+import java.io.BufferedReader
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.net.HttpURLConnection
+import java.net.URL
+[09.12.2026 14:28] -: object NetworkHelper {
+  fun get(urlStr: String): String {
+    val conn = URL(urlStr).openConnection() as HttpURLConnection
+    conn.requestMethod = "GET"
+    conn.connectTimeout = 8000
+    conn.readTimeout = 8000
+    return try {
+      BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+    } finally {
+      conn.disconnect()
+    }
+  }
+
+  fun postJson(urlStr: String, jsonBody: String): String {
+    val conn = URL(urlStr).openConnection() as HttpURLConnection
+    conn.requestMethod = "POST"
+    conn.connectTimeout = 8000
+    conn.readTimeout = 8000
+    conn.doOutput = true
+    conn.setRequestProperty("Content-Type", "application/json; charset=UTF-8")
+    return try {
+      OutputStreamWriter(conn.outputStream, "UTF-8").use { writer ->
+        writer.write(jsonBody)
+        writer.flush()
+      }
+      BufferedReader(InputStreamReader(conn.inputStream)).use { it.readText() }
+    } finally {
+      conn.disconnect()
+    }
+  }
+}
+EOF
+
 cat <<'EOF' > app/src/main/java/uz/furqatjon/xauusdrobot/TradingBackgroundService.kt
 package uz.furqatjon.xauusdrobot
-[09.12.2026 14:22] -: import android.app.NotificationChannel
+
+import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
@@ -266,14 +309,11 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import androidx.core.app.NotificationCompat
-import okhttp3.OkHttpClient
-import okhttp3.Request
 import org.json.JSONObject
 
 class TradingBackgroundService : Service() {
 
   private val handler = Handler(Looper.getMainLooper())
-  private val client = OkHttpClient()
   private var serverUrl = "http://127.0.0.1:5000"
 
   private val monitorRunnable = object : Runnable {
@@ -290,10 +330,9 @@ class TradingBackgroundService : Service() {
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-    intent?.getStringExtra("server_url")?.let {
-      if (it.isNotBlank()) {
-        serverUrl = it.trim().trimEnd('/')
-      }
+    val extraUrl = intent?.getStringExtra("server_url")
+    if (!extraUrl.isNullOrBlank()) {
+      serverUrl = extraUrl.trim().trimEnd('/')
     }
     return START_STICKY
   }
@@ -323,9 +362,7 @@ class TradingBackgroundService : Service() {
   private fun checkBotStatus() {
     Thread {
       try {
-        val req = Request.Builder().url(serverUrl + "/status").build()
-        val res = client.newCall(req).execute()
-        val body = res.body?.string() ?: return@Thread
+        val body = NetworkHelper.get(serverUrl + "/status")
         val json = JSONObject(body)
         val accType = json.optString("account_type", "NOMA'LUM")
         val balance = json.optDouble("balance", 0.0)
@@ -361,15 +398,9 @@ import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import okhttp3.MediaType.Companion.toMediaType
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+[09.12.2026 14:28] -: class MainActivity : AppCompatActivity() {
 
-class MainActivity : AppCompatActivity() {
-
-  private val client = OkHttpClient()
   private lateinit var chartWebView: WebView
   private lateinit var tvAccountBadge: TextView
   private lateinit var tvBalance: TextView
@@ -385,7 +416,8 @@ class MainActivity : AppCompatActivity() {
     setContentView(R.layout.activity_main)
 
     val prefs = getSharedPreferences("xauusd_robot_prefs", Context.MODE_PRIVATE)
-[09.12.2026 14:22] -: tvAccountBadge = findViewById(R.id.tvAccountBadge)
+
+    tvAccountBadge = findViewById(R.id.tvAccountBadge)
     tvBalance = findViewById(R.id.tvBalance)
     chartWebView = findViewById(R.id.chartWebView)
     etServerUrl = findViewById(R.id.etServerUrl)
@@ -416,7 +448,7 @@ class MainActivity : AppCompatActivity() {
     chartWebView.settings.cacheMode = WebSettings.LOAD_DEFAULT
     chartWebView.webViewClient = object : WebViewClient() {
       override fun onPageFinished(view: WebView?, url: String?) {
-        view?.evaluateJavascript("loadTf(\"15\");", null)
+        view?.evaluateJavascript("loadTf('15');", null)
       }
     }
     chartWebView.loadUrl("file:///android_asset/chart.html")
@@ -424,7 +456,7 @@ class MainActivity : AppCompatActivity() {
     spinnerTf.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
       override fun onItemSelected(parent: AdapterView<*>?, view: View?, pos: Int, id: Long) {
         val tvInterval = timeframes[pos]
-        chartWebView.evaluateJavascript("loadTf(\"" + tvInterval + "\");", null)
+        chartWebView.evaluateJavascript("loadTf('" + tvInterval + "');", null)
         sendTimeframeToBot(tfNames[pos])
       }
       override fun onNothingSelected(parent: AdapterView<*>?) {}
@@ -446,7 +478,7 @@ class MainActivity : AppCompatActivity() {
       json.put("login", etLogin.text.toString().trim())
       json.put("password", etPassword.text.toString())
       json.put("server", etServer.text.toString().trim())
-      loginToMt5(baseUrl, json)
+      loginToMt5(baseUrl, json.toString())
     }
 
     btnOpenObsidian.setOnClickListener {
@@ -460,21 +492,18 @@ class MainActivity : AppCompatActivity() {
     }
   }
 
-  private fun loginToMt5(baseUrl: String, payload: JSONObject) {
-    Thread {
+  private fun loginToMt5(baseUrl: String, jsonPayload: String) {
+[09.12.2026 14:28] -: Thread {
       try {
-        val mediaType = "application/json".toMediaType()
-        val body = payload.toString().toRequestBody(mediaType)
-        val req = Request.Builder().url(baseUrl + "/login").post(body).build()
-        val res = client.newCall(req).execute()
-        val resJson = JSONObject(res.body?.string() ?: "{}")
+        val resp = NetworkHelper.postJson(baseUrl + "/login", jsonPayload)
+        val resJson = JSONObject(resp)
         val accType = resJson.optString("account_type", "XATO")
         val balance = resJson.optDouble("balance", 0.0)
 
         runOnUiThread {
           tvAccountBadge.text = accType
           tvBalance.text = "Balans: $" + balance + " (Risk: 9%)"
-[09.12.2026 14:22] -: if (accType.contains("DEMO")) {
+          if (accType.contains("DEMO")) {
             tvAccountBadge.setBackgroundColor(Color.parseColor("#FF9800"))
           } else if (accType.contains("REAL")) {
             tvAccountBadge.setBackgroundColor(Color.parseColor("#4CAF50"))
@@ -492,12 +521,9 @@ class MainActivity : AppCompatActivity() {
     val baseUrl = currentServerUrl()
     Thread {
       try {
-        val mediaType = "application/json".toMediaType()
         val json = JSONObject()
         json.put("timeframe", tf)
-        val body = json.toString().toRequestBody(mediaType)
-        val req = Request.Builder().url(baseUrl + "/set_timeframe").post(body).build()
-        client.newCall(req).execute()
+        NetworkHelper.postJson(baseUrl + "/set_timeframe", json.toString())
       } catch (_: Exception) {
       }
     }.start()
@@ -510,4 +536,4 @@ if [ ! -f "./gradlew" ]; then
 fi
 
 chmod +x gradlew
-./gradlew assembleDebug --no-daemon
+./gradlew assembleDebug --no-daemon --stacktrace
