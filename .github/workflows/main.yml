@@ -1,4 +1,4 @@
-name: Build XAUUSD Trading Robot APK
+[09.12.2026 13:24] -: name: Build XAUUSD Trading Robot APK
 
 on:
   push:
@@ -24,7 +24,121 @@ jobs:
           export ANDROID_HOME=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
           echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT" >> $GITHUB_ENV
           echo "ANDROID_HOME=$ANDROID_HOME" >> $GITHUB_ENV
-          ls -la "$ANDROID_SDK_ROOT" || true
+
+      - name: Bootstrap minimal Android project if missing
+        run: |
+          if [ ! -f "settings.gradle.kts" ]; then
+            cat << 'EOF' > settings.gradle.kts
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "XAUUSDRobot"
+          include(":app")
+          EOF
+          fi
+
+          if [ ! -f "build.gradle.kts" ]; then
+            cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.2.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.22" apply false
+          }
+          EOF
+          fi
+
+          if [ ! -f "gradle.properties" ]; then
+            cat << 'EOF' > gradle.properties
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          EOF
+          fi
+
+          mkdir -p app/src/main/java/uz/furqatjon/xauusdrobot app/src/main/res/layout
+
+          if [ ! -f "app/build.gradle.kts" ]; then
+            cat << 'EOF' > app/build.gradle.kts
+          plugins {
+              id("com.android.application")
+              id("org.jetbrains.kotlin.android")
+          }
+          android {
+              namespace = "uz.furqatjon.xauusdrobot"
+              compileSdk = 34
+              defaultConfig {
+                  applicationId = "uz.furqatjon.xauusdrobot"
+                  minSdk = 24
+                  targetSdk = 34
+                  versionCode = 1
+                  versionName = "1.0-initial"
+              }
+              compileOptions {
+                  sourceCompatibility = JavaVersion.VERSION_17
+                  targetCompatibility = JavaVersion.VERSION_17
+              }
+              kotlinOptions {
+                  jvmTarget = "17"
+              }
+          }
+          dependencies {
+              implementation("androidx.core:core-ktx:1.12.0")
+              implementation("androidx.appcompat:appcompat:1.6.1")
+              implementation("com.google.android.material:material:1.11.0")
+              implementation("com.squareup.okhttp3:okhttp:4.12.0")
+          }
+          EOF
+          fi
+
+          if [ ! -f "app/src/main/AndroidManifest.xml" ]; then
+            cat << 'EOF' > app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+              package="uz.furqatjon.xauusdrobot">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:label="XAUUSD AI Robot"
+                  android:usesCleartextTraffic="true"
+                  android:theme="@style/Theme.MaterialComponents.DayNight.NoActionBar">
+                  <activity android:name=".MainActivity" android:exported="true">
+[09.12.2026 13:24] -: <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          fi
+
+          if [ ! -f "app/src/main/java/uz/furqatjon/xauusdrobot/MainActivity.kt" ]; then
+            cat << 'EOF' > app/src/main/java/uz/furqatjon/xauusdrobot/MainActivity.kt
+          package uz.furqatjon.xauusdrobot
+
+          import android.os.Bundle
+          import android.widget.TextView
+          import androidx.appcompat.app.AppCompatActivity
+
+          class MainActivity : AppCompatActivity() {
+              override fun onCreate(savedInstanceState: Bundle?) {
+                  super.onCreate(savedInstanceState)
+                  val tv = TextView(this)
+                  tv.text = "XAUUSD AI Robot — Birinchi Sozlash"
+                  tv.textSize = 20f
+                  setContentView(tv)
+              }
+          }
+          EOF
+          fi
 
       - name: Setup Gradle Wrapper if missing
         run: |
